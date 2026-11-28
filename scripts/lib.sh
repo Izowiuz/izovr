@@ -109,9 +109,19 @@ VRLINK_UDP="10400-10401"
 # steamapps/temp/<appid>/ and deletes them, so the exe link of a running process
 # then reads ".../steamapps/temp/250820/bin/linux64/vrserver (deleted)".
 # steamvr_bin <pid> prints the binary name of a SteamVR process, from either place.
+#
+# vrcompositor has file capabilities (cap_sys_nice), so the kernel makes it
+# non-dumpable and its exe link cannot be read, not even by its own user. Since
+# 2.19.5 Steam's srt-launcher-service starts it, not the AppId=250820 tree, so
+# the parent walk does not find it either. For such a process the argv[0] in
+# cmdline stands in for the exe link. Only argv[0] counts: a shell whose later
+# arguments name the install path does not match.
 STEAMVR_APPID=250820
 steamvr_bin() {
-    local exe; exe=$(readlink "/proc/$1/exe" 2>/dev/null) || return 1
+    local exe
+    exe=$(readlink "/proc/$1/exe" 2>/dev/null) ||
+        exe=$( { head -zn1 "/proc/$1/cmdline" | tr -d '\0'; } 2>/dev/null )
+    [[ -n "$exe" ]] || return 1
     exe=${exe% (deleted)}
     case "$exe" in
         */SteamVR/bin/linux64/*|*/steamapps/temp/"$STEAMVR_APPID"/bin/linux64/*) echo "${exe##*/}" ;;
@@ -306,4 +316,18 @@ vrlink_uses_dongle() {
     local d; d=$(dongle_iface)
     [[ -n "$d" ]] || return 1
     driver_vrlink_run | grep -q "SVLDataLinkTransferUDP::Init .* dev $d "
+}
+
+# Prints the interface that carries the stream now. vrlink binds every interface
+# and then logs "SVLDataLinkUber: Found primary link <addr>" for the one the
+# headset uses. The Init line of the same address names its interface.
+# A bound dongle is not enough: when the headset reconnects, the dongle
+# associates again and has no IPv4 for some seconds. vrlink then rebinds without
+# it, picks eno1 (the route through the router), and does not bind the dongle
+# again when its IPv4 address comes back.
+vrlink_stream_iface() {
+    driver_vrlink_run | awk '
+        { for (i = 1; i < NF; i++) if ($i == "SVLDataLinkTransferUDP::Init") dev[$(i+1)] = $(i+3) }
+        /SVLDataLinkUber: Found primary link / { p = $NF }
+        END { if (p != "") print (p in dev ? dev[p] : p) }'
 }

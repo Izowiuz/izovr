@@ -40,7 +40,14 @@ case "$MODE" in
           probe "grep libvulkan_{radeon,intel,lvp}.so /proc/<pid>/maps"
           for pid in $pids; do
               nm=$(basename "$(tr '\0' '\n' < /proc/$pid/cmdline 2>/dev/null | head -1)")
-              foreign=$(grep -oE "libvulkan_(radeon|intel|lvp)\.so" /proc/$pid/maps 2>/dev/null | sort -u | tr '\n' ' ')
+              # vrcompositor has file capabilities, so the kernel makes it
+              # non-dumpable and its maps cannot be read without root. An
+              # empty grep then says nothing about its drivers.
+              if ! maps=$( { cat "/proc/$pid/maps"; } 2>/dev/null ); then
+                  cmp_state "$nm drivers" "could not read" "NVIDIA only" miss
+                  continue
+              fi
+              foreign=$(grep -oE "libvulkan_(radeon|intel|lvp)\.so" <<< "$maps" | sort -u | tr '\n' ' ')
               cmp_state "$nm drivers" "${foreign:-NVIDIA only}" "NVIDIA only" \
                   "$([[ -z "$foreign" ]] && echo ok || echo miss)"
           done

@@ -54,6 +54,18 @@ else
 fi
 RC="$STEAM_ROOT/logs/remote_connections.txt"
 [[ -f "$RC" ]] && { ip=$(grep "broadcast message from client" "$RC" | tail -1 | grep -oE "[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+" | head -1); [[ -n "$ip" ]] && ok "headset seen at $ip"; }
+if steamvr_running; then
+    probe "the last 'Found primary link' in driver_vrlink.txt"
+    si=$(vrlink_stream_iface)
+    if [[ -z "$si" ]]; then
+        info "The headset has no stream yet."
+    elif [[ -n "$D" && "$si" == "$D" ]]; then
+        cmp_state "stream" "$si" "${D:-the dongle}" ok
+    else
+        cmp_state "stream" "$si" "${D:-the dongle}" miss
+        info "The stream goes through the router. Run ./izovr nuke, then ./izovr start."
+    fi
+fi
 
 title "Recent errors"
 for f in vrserver.txt vrcompositor.txt; do

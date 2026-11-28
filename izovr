@@ -172,6 +172,14 @@ if [[ "$CMD" == start ]]; then
         miss "The session is not ready after $SESSION_WAIT s."
     fi
 
+    # The dongle can lose IPv4 while the headset connects, and vrlink then streams
+    # through the router for the rest of the run. See vrlink_stream_iface.
+    si=$(vrlink_stream_iface)
+    if [[ -n "$si" && "$si" != "$(dongle_iface)" ]]; then
+        bad "The stream goes through $si, not through the dongle."
+        info "Run ./izovr nuke, then ./izovr start."
+    fi
+
     info "Close the Steam dashboard with the System button. The dashboard blocks input to WayVR."
     echo
     exit 0
